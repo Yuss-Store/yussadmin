@@ -909,6 +909,114 @@
 </div>
 
 
+        <div class="tab-content" id="tab-feedback">
+
+            <div class="stats-grid-large">
+                <div class="stat-large purple">
+                    <div class="stat-large-icon"><i class="ri-chat-heart-line"></i></div>
+                    <div class="stat-large-info">
+                        <span class="stat-large-label">Total Feedback</span>
+                        <span class="stat-large-value" id="fbkTotal">0</span>
+                    </div>
+                </div>
+                <div class="stat-large green">
+                    <div class="stat-large-icon"><i class="ri-star-smile-line"></i></div>
+                    <div class="stat-large-info">
+                        <span class="stat-large-label">Rata-rata Bintang</span>
+                        <span class="stat-large-value" id="fbkAvg">0</span>
+                    </div>
+                </div>
+                <div class="stat-large blue">
+                    <div class="stat-large-icon"><i class="ri-user-follow-line"></i></div>
+                    <div class="stat-large-info">
+                        <span class="stat-large-label">User Sudah Isi</span>
+                        <span class="stat-large-value" id="fbkUsers">0</span>
+                    </div>
+                </div>
+                               <div class="stat-large pink">
+                    <div class="stat-large-icon"><i class="ri-calendar-check-line"></i></div>
+                    <div class="stat-large-info">
+                        <span class="stat-large-label">Feedback 7 Hari</span>
+                        <span class="stat-large-value" id="fbkWeek">0</span>
+                    </div>
+                </div>
+               
+            </div>
+
+            <div class="section-title">
+                <i class="ri-lightbulb-flash-line"></i>
+                <span>Analisa Otomatis</span>
+            </div>
+            <div class="fbk-card" id="fbkInsight"></div>
+
+            <div class="section-title">
+                <i class="ri-star-line"></i>
+                <span>Distribusi Bintang</span>
+            </div>
+            <div class="fbk-card" id="fbkStars"></div>
+
+            <div class="section-title">
+                <i class="ri-share-forward-line"></i>
+                <span>Tahu Dari Mana</span>
+            </div>
+            <div class="fbk-card" id="fbkSources"></div>
+
+            <div class="section-title">
+                <i class="ri-line-chart-line"></i>
+                <span>Tren 14 Hari</span>
+            </div>
+            <div class="fbk-card" id="fbkTrend"></div>
+
+            <div class="section-title">
+                <i class="ri-hashtag"></i>
+                <span>Kata Sering Muncul</span>
+            </div>
+            <div class="fbk-card" id="fbkWords"></div>
+
+            <div class="section-title">
+                <i class="ri-chat-quote-line"></i>
+                <span>Daftar Feedback</span>
+                <span class="riwayat-count" id="fbkCount">0</span>
+            </div>
+
+            <div class="fbk-filter">
+                <input type="text" id="fbkSearch" class="fbk-input" placeholder="Cari username atau saran..." autocomplete="off">
+                <div class="fbk-filter-row">
+                    <select id="fbkFilterRating" class="fbk-select">
+                        <option value="">Semua bintang</option>
+                        <option value="5">5 bintang</option>
+                        <option value="4">4 bintang</option>
+                        <option value="3">3 bintang</option>
+                        <option value="2">2 bintang</option>
+                        <option value="1">1 bintang</option>
+                    </select>
+                    <select id="fbkFilterSumber" class="fbk-select">
+                        <option value="">Semua sumber</option>
+                        <option value="whatsapp">WhatsApp</option>
+                        <option value="tiktok">TikTok</option>
+                        <option value="instagram">Instagram</option>
+                        <option value="youtube">YouTube</option>
+                        <option value="telegram">Telegram</option>
+                        <option value="facebook">Facebook</option>
+                        <option value="anak_jb">Beli dari anak JB</option>
+                        <option value="lainnya">Tidak ada di daftar</option>
+                    </select>
+                    <button type="button" class="clear-btn" id="fbkRefreshBtn" title="Muat ulang">
+                        <i class="ri-refresh-line"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="fbk-list" id="fbkList">
+                <div class="empty-state">
+                    <i class="ri-loader-4-line spin"></i>
+                    <p>Memuat...</p>
+                </div>
+            </div>
+            <button type="button" class="fbk-more" id="fbkMore" style="display:none;">Muat lebih banyak</button>
+
+        </div>
+
         <div class="tab-content" id="tab-stats">
 
             <div class="stats-grid-large">
@@ -1112,6 +1220,10 @@
         <i class="ri-gift-2-line"></i>
         <span>Redeem</span>
     </button>
+        <button class="nav-btn" data-tab="feedback">
+        <i class="ri-feedback-line"></i>
+        <span>Feedback</span>
+    </button>
     <button class="nav-btn" data-tab="more" id="moreNavBtn">
         <i class="ri-more-2-line"></i>
         <span>Lain</span>
@@ -1127,13 +1239,7 @@
             </button>
         </div>
         <div class="more-menu-list">
-            <button class="more-menu-item" data-tab="redeem">
-                <i class="ri-gift-2-line"></i>
-                <div>
-                    <span class="more-item-title">Redeem Code</span>
-                    <span class="more-item-sub">Kelola kode hadiah</span>
-                </div>
-            </button>
+
             <button class="more-menu-item" data-tab="profit">
                 <i class="ri-money-dollar-circle-line"></i>
                 <div>
