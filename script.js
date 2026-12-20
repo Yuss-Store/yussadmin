@@ -49,6 +49,40 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
 
+const FBK_URL = 'https://jpzeirjjuewlvbqjlkty.supabase.co';
+const FBK_KEY = 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V';
+const FBK_ADMIN_KEY = 'GANTI_KUNCI_ADMIN';
+const FBK_PAGE = 15;
+
+const FBK_LABEL = {
+  whatsapp: 'WhatsApp',
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  telegram: 'Telegram',
+  facebook: 'Facebook',
+  anak_jb: 'Beli dari anak JB',
+  lainnya: 'Tidak ada di daftar'
+};
+
+const FBK_COLOR = {
+  whatsapp: '#25d366',
+  tiktok: '#0f172a',
+  instagram: '#e1306c',
+  youtube: '#ef4444',
+  telegram: '#3b82f6',
+  facebook: '#2563eb',
+  anak_jb: '#f59e0b',
+  lainnya: '#6b7280'
+};
+
+const FBK_STOP = new Set(['yang', 'dan', 'untuk', 'dengan', 'ini', 'itu', 'dari', 'pada', 'agar', 'juga', 'atau', 'karena', 'saya', 'kamu', 'aku', 'anda', 'tidak', 'bisa', 'lebih', 'sudah', 'belum', 'lagi', 'kalau', 'jika', 'akan', 'ada', 'buat', 'bikin', 'tolong', 'mohon', 'banget', 'sangat', 'sekali', 'saja', 'aja', 'dong', 'nih', 'sih', 'deh', 'kan', 'para', 'oleh', 'dalam', 'serta', 'sehingga', 'supaya', 'biar', 'harus', 'perlu', 'mau', 'ingin', 'kali', 'gak', 'ngga', 'nggak', 'jadi', 'tapi', 'tetapi', 'namun', 'masih', 'banyak', 'semua', 'setiap', 'aplikasi', 'yussxy', 'store', 'mungkin', 'seperti', 'karna', 'dapat', 'bagus', 'tambahin', 'lebih']);
+
+let fbkAll = [];
+let fbkShown = FBK_PAGE;
+let fbkBusy = false;
+
+
 /* ============================================
    TEMA
    ============================================ */
@@ -177,6 +211,7 @@ function switchTab(tab) {
     if (content) content.classList.add('active');
 
     if (tab === 'transaksi') loadAllTransaksi();
+        if (tab === 'feedback') loadFeedbackAdmin();
     if (tab === 'stats') {
         loadStats();
         loadTopSpenders();
@@ -2159,4 +2194,298 @@ document.addEventListener('click', function(e) {
     behavior: 'smooth',
     block: 'center'
   });
+});
+
+
+
+
+
+
+
+async function fbkFetch() {
+  const res = await fetch(FBK_URL + '/rest/v1/rpc/admin_feedback_list', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: FBK_KEY },
+    body: JSON.stringify({ p_key: FBK_ADMIN_KEY })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data && data.message ? data.message : 'Gagal memuat');
+  if (!data || data.ok !== true) throw new Error('Kunci admin salah');
+  return Array.isArray(data.data) ? data.data : [];
+}
+
+
+
+async function loadFeedbackAdmin() {
+  if (fbkBusy) return;
+  fbkBusy = true;
+  const list = document.getElementById('fbkList');
+  list.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Memuat...</p></div>';
+  try {
+        fbkAll = await fbkFetch();
+    fbkRenderAll();
+  } catch (e) {
+    list.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(e.message || 'Gagal memuat') + '</p></div>';
+  } finally {
+    fbkBusy = false;
+  }
+}
+
+function fbkNames() {
+  return new Set(fbkAll.map(function (r) { return String(r.username || '').toLowerCase(); }).filter(Boolean));
+}
+
+function fbkCountBy(key) {
+  const map = {};
+  fbkAll.forEach(function (r) {
+    map[r[key]] = (map[r[key]] || 0) + 1;
+  });
+  return map;
+}
+
+function fbkAvgOf(rows) {
+  if (!rows.length) return 0;
+  return rows.reduce(function (a, r) { return a + (r.rating || 0); }, 0) / rows.length;
+}
+
+function fbkPercent(n, total) {
+  return total ? Math.round((n / total) * 100) : 0;
+}
+
+function fbkDateText(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' • ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+
+function fbkRenderAll() {
+  const total = fbkAll.length;
+  const names = fbkNames();
+  document.getElementById('fbkTotal').textContent = total;
+  document.getElementById('fbkAvg').textContent = total ? fbkAvgOf(fbkAll).toFixed(1) + ' / 5' : '0';
+  document.getElementById('fbkUsers').textContent = names.size;
+
+  
+    const weekAgo = Date.now() - 7 * 86400000;
+  document.getElementById('fbkWeek').textContent = fbkAll.filter(function (r) {
+    return new Date(r.created_at).getTime() >= weekAgo;
+  }).length;
+
+  fbkRenderInsight();
+  fbkRenderStars();
+  fbkRenderSources();
+  fbkRenderTrend();
+  fbkRenderWords();
+  fbkShown = FBK_PAGE;
+  fbkRenderList();
+}
+
+function fbkRenderInsight() {
+  const box = document.getElementById('fbkInsight');
+  const total = fbkAll.length;
+  if (!total) {
+    box.innerHTML = '<div class="fbk-insight-item"><i class="ri-information-line"></i><span>Belum ada feedback masuk.</span></div>';
+    return;
+  }
+
+  const items = [];
+  const bySource = fbkCountBy('sumber');
+  const sourceKeys = Object.keys(bySource).sort(function (a, b) { return bySource[b] - bySource[a]; });
+  const topSource = sourceKeys[0];
+  items.push(['ri-share-forward-line', 'Sumber terbanyak adalah <b>' + escapeHtml(FBK_LABEL[topSource] || topSource) + '</b> dengan ' + bySource[topSource] + ' orang (' + fbkPercent(bySource[topSource], total) + '%).']);
+
+  const happy = fbkAll.filter(function (r) { return r.rating >= 4; }).length;
+  const unhappy = fbkAll.filter(function (r) { return r.rating <= 2; }).length;
+  items.push(['ri-emotion-happy-line', '<b>' + fbkPercent(happy, total) + '%</b> user puas (4-5 bintang), <b>' + fbkPercent(unhappy, total) + '%</b> tidak puas (1-2 bintang).']);
+
+  const bestSource = sourceKeys
+    .filter(function (k) { return bySource[k] >= 2; })
+    .map(function (k) {
+      return { k: k, avg: fbkAvgOf(fbkAll.filter(function (r) { return r.sumber === k; })) };
+    })
+    .sort(function (a, b) { return b.avg - a.avg; })[0];
+  if (bestSource) {
+    items.push(['ri-medal-line', 'User dari <b>' + escapeHtml(FBK_LABEL[bestSource.k] || bestSource.k) + '</b> memberi rating tertinggi, rata-rata <b>' + bestSource.avg.toFixed(1) + '</b> bintang.']);
+  }
+
+  const now = Date.now();
+  const day = 86400000;
+  const thisWeek = fbkAll.filter(function (r) { return now - new Date(r.created_at).getTime() <= 7 * day; });
+  const lastWeek = fbkAll.filter(function (r) {
+    const age = now - new Date(r.created_at).getTime();
+    return age > 7 * day && age <= 14 * day;
+  });
+  if (thisWeek.length && lastWeek.length) {
+    const diff = fbkAvgOf(thisWeek) - fbkAvgOf(lastWeek);
+    const arah = diff > 0.05 ? 'naik' : diff < -0.05 ? 'turun' : 'stabil';
+    items.push(['ri-line-chart-line', 'Rating minggu ini <b>' + arah + '</b> (' + fbkAvgOf(thisWeek).toFixed(1) + ' dibanding ' + fbkAvgOf(lastWeek).toFixed(1) + ' minggu lalu).']);
+  } else {
+    items.push(['ri-calendar-line', '<b>' + thisWeek.length + '</b> feedback masuk dalam 7 hari terakhir.']);
+  }
+
+  const avgLen = Math.round(fbkAll.reduce(function (a, r) { return a + String(r.saran || '').length; }, 0) / total);
+  items.push(['ri-text', 'Rata-rata panjang saran <b>' + avgLen + '</b> karakter.']);
+
+  const lowest = fbkAll.filter(function (r) { return r.rating <= 2; });
+  if (lowest.length) {
+    items.push(['ri-alert-line', '<b>' + lowest.length + '</b> feedback bintang rendah perlu dibaca lebih dulu, gunakan filter 1 atau 2 bintang di bawah.']);
+  }
+
+  box.innerHTML = items.map(function (it) {
+    return '<div class="fbk-insight-item"><i class="' + it[0] + '"></i><span>' + it[1] + '</span></div>';
+  }).join('');
+}
+
+function fbkBarRow(labelHtml, count, total, color) {
+  const pct = fbkPercent(count, total);
+  return '<div class="fbk-bar-row"><div class="fbk-bar-label">' + labelHtml + '</div><div class="fbk-bar-track"><div class="fbk-bar-fill" data-w="' + pct + '" style="background:' + color + ';"></div></div><div class="fbk-bar-val">' + count + ' • ' + pct + '%</div></div>';
+}
+
+function fbkAnimateBars(root) {
+  requestAnimationFrame(function () {
+    root.querySelectorAll('.fbk-bar-fill').forEach(function (el) {
+      el.style.width = el.getAttribute('data-w') + '%';
+    });
+  });
+}
+
+function fbkRenderStars() {
+  const box = document.getElementById('fbkStars');
+  const total = fbkAll.length;
+  const by = fbkCountBy('rating');
+  const colors = { 5: '#10b981', 4: '#34d399', 3: '#fbbf24', 2: '#f472b6', 1: '#ec4899' };
+  let html = '';
+  for (let s = 5; s >= 1; s--) {
+    html += fbkBarRow(s + ' <i class="ri-star-fill"></i>', by[s] || 0, total, colors[s]);
+  }
+  box.innerHTML = html;
+  fbkAnimateBars(box);
+}
+
+function fbkRenderSources() {
+  const box = document.getElementById('fbkSources');
+  const total = fbkAll.length;
+  const by = fbkCountBy('sumber');
+  const keys = Object.keys(FBK_LABEL).sort(function (a, b) { return (by[b] || 0) - (by[a] || 0); });
+  box.innerHTML = keys.map(function (k) {
+    return fbkBarRow(escapeHtml(FBK_LABEL[k]), by[k] || 0, total, FBK_COLOR[k]);
+  }).join('');
+  fbkAnimateBars(box);
+}
+
+function fbkRenderTrend() {
+  const box = document.getElementById('fbkTrend');
+  const days = [];
+  const map = {};
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    days.push({ key: key, label: d.getDate() });
+    map[key] = 0;
+  }
+  fbkAll.forEach(function (r) {
+    const d = new Date(r.created_at);
+    const key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    if (key in map) map[key]++;
+  });
+  const max = Math.max.apply(null, days.map(function (d) { return map[d.key]; }).concat([1]));
+  box.innerHTML = '<div class="fbk-trend">' + days.map(function (d) {
+    const n = map[d.key];
+    const h = Math.round((n / max) * 70);
+    return '<div class="fbk-trend-col"><span class="fbk-trend-num">' + (n || '') + '</span><div class="fbk-trend-bar" style="height:' + (n ? h : 3) + 'px;"></div><span class="fbk-trend-day">' + d.label + '</span></div>';
+  }).join('') + '</div>';
+}
+
+function fbkRenderWords() {
+  const box = document.getElementById('fbkWords');
+  const map = {};
+  fbkAll.forEach(function (r) {
+    const seen = new Set();
+    String(r.saran || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).forEach(function (w) {
+      if (w.length < 4 || FBK_STOP.has(w) || /^\d+$/.test(w) || seen.has(w)) return;
+      seen.add(w);
+      map[w] = (map[w] || 0) + 1;
+    });
+  });
+  const top = Object.keys(map).sort(function (a, b) { return map[b] - map[a]; }).slice(0, 14);
+  if (!top.length) {
+    box.innerHTML = '<div class="fbk-insight-item"><i class="ri-information-line"></i><span>Belum ada data.</span></div>';
+    return;
+  }
+  box.innerHTML = '<div class="fbk-words">' + top.map(function (w) {
+    return '<span class="fbk-word">' + escapeHtml(w) + '<em>' + map[w] + '</em></span>';
+  }).join('') + '</div>';
+}
+
+function fbkFiltered() {
+  const q = document.getElementById('fbkSearch').value.trim().toLowerCase();
+  const rt = document.getElementById('fbkFilterRating').value;
+  const sm = document.getElementById('fbkFilterSumber').value;
+  return fbkAll.filter(function (r) {
+    if (rt && String(r.rating) !== rt) return false;
+    if (sm && r.sumber !== sm) return false;
+    if (q && String(r.username || '').toLowerCase().indexOf(q) === -1 && String(r.saran || '').toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function fbkItemHtml(r) {
+  const name = r.username || 'Tanpa username';
+  let stars = '';
+  for (let i = 1; i <= 5; i++) {
+    stars += '<i class="' + (i <= r.rating ? 'ri-star-fill on' : 'ri-star-fill') + '"></i>';
+  }
+  return '<div class="fbk-item r' + r.rating + '">' +
+    '<div class="fbk-item-head">' +
+      '<div class="fbk-avatar">' + escapeHtml(name.charAt(0).toUpperCase()) + '</div>' +
+      '<div class="fbk-item-who"><span class="fbk-item-name">' + escapeHtml(name) + '</span><span class="fbk-item-date">' + escapeHtml(fbkDateText(r.created_at)) + '</span></div>' +
+      '<div class="fbk-item-stars">' + stars + '</div>' +
+    '</div>' +
+    '<span class="fbk-badge" style="background:' + (FBK_COLOR[r.sumber] || '#6b7280') + ';">' + escapeHtml(FBK_LABEL[r.sumber] || r.sumber) + '</span>' +
+    '<div class="fbk-text">' + escapeHtml(r.saran) + '</div>' +
+  '</div>';
+}
+
+function fbkRenderList() {
+  const list = document.getElementById('fbkList');
+  const more = document.getElementById('fbkMore');
+  const rows = fbkFiltered();
+  document.getElementById('fbkCount').textContent = rows.length;
+
+  if (!rows.length) {
+    list.innerHTML = '<div class="empty-state"><i class="ri-chat-off-line"></i><p>Tidak ada feedback</p></div>';
+    more.style.display = 'none';
+    return;
+  }
+
+  list.innerHTML = rows.slice(0, fbkShown).map(fbkItemHtml).join('');
+  more.style.display = rows.length > fbkShown ? 'block' : 'none';
+}
+
+document.getElementById('fbkSearch').addEventListener('input', function () {
+  fbkShown = FBK_PAGE;
+  fbkRenderList();
+});
+
+document.getElementById('fbkFilterRating').addEventListener('change', function () {
+  fbkShown = FBK_PAGE;
+  fbkRenderList();
+});
+
+document.getElementById('fbkFilterSumber').addEventListener('change', function () {
+  fbkShown = FBK_PAGE;
+  fbkRenderList();
+});
+
+document.getElementById('fbkRefreshBtn').addEventListener('click', loadFeedbackAdmin);
+
+document.getElementById('fbkMore').addEventListener('click', function () {
+  fbkShown += FBK_PAGE;
+  fbkRenderList();
+});
+
+document.getElementById('fbkList').addEventListener('click', function (e) {
+  const text = e.target.closest('.fbk-text');
+  if (text) text.parentElement.classList.toggle('open');
 });
