@@ -199,6 +199,7 @@
                 <button class="tabs-mini-btn active" data-view="detail">Detail User</button>
                 <button class="tabs-mini-btn" data-view="list">Semua User</button>
                 <button class="tabs-mini-btn" data-view="banned">Banned</button>
+                                <button class="tabs-mini-btn" data-view="gate">Ban IP</button>
             </div>
 
             <div class="user-view" id="view-detail">
@@ -233,6 +234,11 @@
                             <span class="detail-label"><i class="ri-phone-line"></i> Nomor HP</span>
                             <span class="detail-value" id="detailPhone">-</span>
                         </div>
+                                                <div class="profile-detail-row">
+                            <span class="detail-label"><i class="ri-mail-line"></i> Email</span>
+                            <span class="detail-value" id="detailEmail">-</span>
+                        </div>
+                        
                         <div class="profile-detail-row">
                             <span class="detail-label"><i class="ri-lock-password-line"></i> Password</span>
                             <span class="detail-value mono" id="detailPassword" data-password="-">••••••••</span>
@@ -240,6 +246,28 @@
                                 <i class="ri-eye-line"></i>
                             </button>
                         </div>
+                                                <div class="profile-detail-row">
+                            <span class="detail-label"><i class="ri-key-2-line"></i> PIN</span>
+                            <span class="detail-value mono" id="detailPin" data-pin="-">••••••</span>
+                            <button class="toggle-pass-btn" id="togglePinBtn">
+                                <i class="ri-eye-line"></i>
+                            </button>
+                        </div>
+                                                <div class="profile-detail-row">
+                            <span class="detail-label"><i class="ri-shield-check-line"></i> Login PIN</span>
+                            <span class="detail-value" id="detailPinStatus">-</span>
+                        </div>
+                        
+                                                <div class="profile-detail-row">
+                            <span class="detail-label"><i class="ri-global-line"></i> IP</span>
+                            <span class="detail-value mono" id="detailLastIp">-</span>
+                        </div>
+                        <div class="profile-detail-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+                            <span class="detail-label"><i class="ri-route-line"></i> Riwayat IP <span id="detailIpCount" style="margin-left:4px;">(0)</span></span>
+                            <div id="detailIpList"></div>
+                        </div>
+                        
+                        
                         <div class="profile-detail-row">
                             <span class="detail-label"><i class="ri-shield-user-line"></i> Role</span>
                             <span class="detail-value" id="detailRole">-</span>
@@ -341,6 +369,99 @@
                         <p>Memuat daftar banned...</p>
                     </div>
                 </div>
+            </div>
+            
+            
+                        <div class="user-view" id="view-gate" style="display:none;">
+                <div class="form-card">
+                    <div class="form-title-small">
+                        <i class="ri-shield-keyhole-line"></i>
+                        <span>Ban IP / Ban Waktu</span>
+                    </div>
+
+                    <div class="input-group">
+                        <label><i class="ri-crosshair-2-line"></i> Jenis Target</label>
+                        <div class="input-wrapper">
+                            <select id="gateType" class="filter-select">
+                                <option value="ip">IP (semua akun di IP itu)</option>
+                                <option value="username">Username (satu akun)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <label><i class="ri-user-search-line"></i> <span id="gateTargetLabel">Alamat IP</span></label>
+                        <div class="input-wrapper">
+                            <input type="text" id="gateTarget" placeholder="Contoh: 114.122.10.5" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="input-group" id="gateIpBanGroup" style="display:none;">
+                        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                            <input type="checkbox" id="gateIpBan" style="width:auto;">
+                            <span>Ban semua IP akun ini juga</span>
+                        </label>
+                    </div>
+
+
+                    <div class="input-group">
+                        <label><i class="ri-time-line"></i> Durasi</label>
+                        <div class="input-wrapper">
+                            <select id="gateUnit" class="filter-select">
+                                <option value="perm">Permanen</option>
+                                <option value="min">Menit</option>
+                                <option value="hour">Jam</option>
+                                <option value="day">Hari</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="input-group" id="gateValueGroup" style="display:none;">
+                        <label><i class="ri-hourglass-line"></i> Lama (maksimal 30 hari)</label>
+                        <div class="input-wrapper">
+                            <input type="number" id="gateValue" placeholder="Contoh: 30" min="1" inputmode="numeric">
+                        </div>
+                    </div>
+
+                    <div class="input-group">
+                        <label><i class="ri-chat-1-line"></i> Alasan (opsional)</label>
+                        <div class="input-wrapper">
+                            <input type="text" id="gateReason" maxlength="300" placeholder="Contoh: Pelanggaran ketentuan" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <button class="submit-btn" id="gateSubmitBtn">
+                        <i class="ri-forbid-2-line"></i>
+                        <span>Terapkan Ban</span>
+                    </button>
+                </div>
+
+                <div class="form-card" style="margin-top:14px;">
+                    <div class="form-title-small">
+                        <i class="ri-search-eye-line"></i>
+                        <span>Cari IP User</span>
+                    </div>
+                    <div class="input-group">
+                        <label><i class="ri-user-line"></i> Username atau IP</label>
+                        <div class="input-wrapper">
+                            <input type="text" id="gateLookupInput" placeholder="Contoh: xyura3" autocomplete="off">
+                        </div>
+                    </div>
+                    <button class="submit-btn" id="gateLookupBtn">
+                        <i class="ri-search-line"></i>
+                        <span>Cari</span>
+                    </button>
+                    <div id="gateLookupResult" style="margin-top:14px;"></div>
+                </div>
+
+                <div class="list-info-bar" style="margin-top:14px;">
+                    <i class="ri-forbid-2-line"></i>
+                    <span><strong id="gateActiveCount">0</strong> ban aktif</span>
+                    <button class="refresh-list-btn" id="gateRefreshBtn">
+                        <i class="ri-refresh-line"></i>
+                    </button>
+                </div>
+                <div class="banned-list-container" id="gateListContainer"></div>
             </div>
 
             <div class="user-history-card" id="userHistoryCard" style="display:none;">
