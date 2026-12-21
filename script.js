@@ -16,6 +16,7 @@ let allUsers = [];
 let allBanned = [];
 let allTransaksi = [];
 let passVisible = false;
+let pinShown = false;
 let profitType = 'pemasukan';
 let saldoAction = 'add';
 let currentUserView = 'detail';
@@ -53,6 +54,7 @@ const FBK_URL = 'https://jpzeirjjuewlvbqjlkty.supabase.co';
 const FBK_KEY = 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V';
 const FBK_ADMIN_KEY = 'GANTI_KUNCI_ADMIN';
 const FBK_PAGE = 15;
+
 
 const FBK_LABEL = {
   whatsapp: 'WhatsApp',
@@ -333,6 +335,7 @@ function switchUserView(view) {
 
     if (view === 'list') loadAllUsers();
     if (view === 'banned') loadBannedUsers();
+        if (view === 'gate') loadGateList();
 }
 
 async function searchUser() {
@@ -425,7 +428,19 @@ function renderUserProfile(user) {
     var username = user.username || '-';
     var initial = username.charAt(0).toUpperCase();
 
-    document.getElementById('profileAvatar').textContent = initial;
+        var avatarEl = document.getElementById('profileAvatar');
+    var avatarUrl = user.avatar || user.avatar_url || '';
+    avatarEl.textContent = initial;
+    if (avatarUrl) {
+        var avatarImg = document.createElement('img');
+        avatarImg.alt = username;
+        avatarImg.onerror = function() {
+            avatarEl.textContent = initial;
+        };
+        avatarImg.src = avatarUrl;
+        avatarEl.textContent = '';
+        avatarEl.appendChild(avatarImg);
+    }
     document.getElementById('profileUsername').textContent = username;
     document.getElementById('profilePhone').textContent = user.phone || '-';
     document.getElementById('profileRole').textContent = user.role || 'user';
@@ -438,6 +453,7 @@ function renderUserProfile(user) {
 
     document.getElementById('detailUsername').textContent = username;
     document.getElementById('detailPhone').textContent = user.phone || '-';
+        document.getElementById('detailEmail').textContent = user.email || '-';
     document.getElementById('detailRole').textContent = user.role || 'user';
     document.getElementById('detailDevice').textContent = user.device_id || '-';
 
@@ -450,6 +466,32 @@ function renderUserProfile(user) {
         var toggleBtn = document.getElementById('togglePasswordBtn');
         if (toggleBtn) toggleBtn.innerHTML = '<i class="ri-eye-line"></i>';
     }
+
+    var pinEl = document.getElementById('detailPin');
+    if (pinEl) {
+        pinEl.textContent = '••••••';
+        pinEl.dataset.pin = user.pin || 'Tidak ada PIN';
+        pinEl.classList.remove('show');
+        pinShown = false;
+        var pinBtn = document.getElementById('togglePinBtn');
+        if (pinBtn) pinBtn.innerHTML = '<i class="ri-eye-line"></i>';
+    }
+
+
+    var pinStatusEl = document.getElementById('detailPinStatus');
+    if (pinStatusEl) {
+        if (!user.pin) {
+            pinStatusEl.textContent = 'Belum ada PIN';
+            pinStatusEl.style.color = 'var(--text-dim)';
+        } else if (user.is_pin_active === true) {
+            pinStatusEl.textContent = 'Aktif';
+            pinStatusEl.style.color = 'var(--success)';
+        } else {
+            pinStatusEl.textContent = 'Tidak Aktif';
+            pinStatusEl.style.color = 'var(--danger)';
+        }
+    }
+
 
     if (user.created_at) {
         var d = new Date(user.created_at);
@@ -469,10 +511,41 @@ function renderUserProfile(user) {
             day: 'numeric', month: 'short', year: 'numeric'
         }) + ' ' + d2.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     } else {
-        document.getElementById('detailLastLogin').textContent = '-';
+                document.getElementById('detailLastLogin').textContent = '-';
     }
+
+    renderUserIps(user);
 }
 
+function renderUserIps(user) {
+    var lastIpEl = document.getElementById('detailLastIp');
+    var listEl = document.getElementById('detailIpList');
+    var countEl = document.getElementById('detailIpCount');
+    if (!lastIpEl || !listEl) return;
+
+    var ips = Array.isArray(user.ips) ? user.ips : [];
+    lastIpEl.textContent = user.last_ip || '-';
+    if (countEl) countEl.textContent = '(' + ips.length + ')';
+
+    if (ips.length === 0) {
+        listEl.innerHTML = '<div style="font-size:11px;font-weight:700;color:var(--text-dim);">Belum ada IP tercatat</div>';
+        return;
+    }
+
+    listEl.innerHTML = ips.map(function(r) {
+        var t = new Date(r.last_seen).toLocaleString('id-ID', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+        var isLast = r.ip === user.last_ip;
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:2px solid var(--border-color);border-radius:8px;margin-bottom:6px;">' +
+            '<div style="min-width:0;">' +
+                '<div class="mono" style="font-size:12px;font-weight:800;word-break:break-all;">' + escapeHtml(r.ip) + (isLast ? ' • terakhir' : '') + '</div>' +
+                '<div style="font-size:10px;font-weight:700;color:var(--text-dim);">' + escapeHtml(t) + '</div>' +
+            '</div>' +
+            '<div style="font-size:11px;font-weight:900;flex-shrink:0;">' + Number(r.hits || 0) + 'x</div>' +
+        '</div>';
+    }).join('');
+}
 function hitungTotalKeluar(trxList) {
     var total = 0;
     if (!Array.isArray(trxList)) return 0;
@@ -503,12 +576,35 @@ function togglePassword() {
     }
 }
 
+
+function togglePin() {
+    var el = document.getElementById('detailPin');
+    var btn = document.getElementById('togglePinBtn');
+    if (!el) return;
+
+    if (pinShown) {
+        el.textContent = '••••••';
+        el.classList.remove('show');
+        pinShown = false;
+        if (btn) btn.innerHTML = '<i class="ri-eye-line"></i>';
+    } else {
+        el.textContent = el.dataset.pin || 'Tidak ada PIN';
+        el.classList.add('show');
+        pinShown = true;
+        if (btn) btn.innerHTML = '<i class="ri-eye-off-line"></i>';
+    }
+}
+
 /* ============================================
    USER ACTIONS
    ============================================ */
 function setupUserActions() {
+        setupGateBan();
     var toggle = document.getElementById('togglePasswordBtn');
     if (toggle) toggle.addEventListener('click', togglePassword);
+
+    var togglePinBtn = document.getElementById('togglePinBtn');
+    if (togglePinBtn) togglePinBtn.addEventListener('click', togglePin);
 
     document.getElementById('userAddSaldoBtn').addEventListener('click', function() {
         if (!currentUser) return;
@@ -963,6 +1059,293 @@ function renderBannedList(users) {
             '</button>' +
         '</div>';
     }).join('');
+}
+
+
+
+
+
+
+function gateFormatMenit(m) {
+    var d = Math.floor(m / 1440);
+    var h = Math.floor((m % 1440) / 60);
+    var mm = m % 60;
+    var parts = [];
+    if (d) parts.push(d + ' hari');
+    if (h) parts.push(h + ' jam');
+    if (mm) parts.push(mm + ' menit');
+    return parts.join(' ');
+}
+
+function gateFormatSisa(expiresAt) {
+    if (!expiresAt) return 'Permanen';
+    var ms = new Date(expiresAt).getTime() - Date.now();
+    if (ms <= 0) return 'Berakhir';
+    return gateFormatMenit(Math.ceil(ms / 60000)) + ' lagi';
+}
+
+function gateDurasiMenit() {
+    var unit = document.getElementById('gateUnit').value;
+    if (unit === 'perm') return null;
+    var val = parseInt(document.getElementById('gateValue').value, 10);
+    if (!val || val < 1) return NaN;
+    var mult = unit === 'min' ? 1 : (unit === 'hour' ? 60 : 1440);
+    return val * mult;
+}
+
+function gateUpdateType() {
+    var isIp = document.getElementById('gateType').value === 'ip';
+    document.getElementById('gateTargetLabel').textContent = isIp ? 'Alamat IP' : 'Username';
+    document.getElementById('gateTarget').placeholder = isIp ? 'Contoh: 114.122.10.5' : 'Contoh: xyura3';
+    var grp = document.getElementById('gateIpBanGroup');
+    if (grp) grp.style.display = isIp ? 'none' : 'block';
+}
+
+function gateUpdateUnit() {
+    var perm = document.getElementById('gateUnit').value === 'perm';
+    document.getElementById('gateValueGroup').style.display = perm ? 'none' : 'block';
+}
+
+
+
+
+function renderGateList(rows) {
+    var container = document.getElementById('gateListContainer');
+    document.getElementById('gateActiveCount').textContent = rows.length;
+
+    if (rows.length === 0) {
+        container.innerHTML = '<div class="empty-state"><i class="ri-shield-check-line"></i><p>Tidak ada ban aktif</p></div>';
+        return;
+    }
+
+    container.innerHTML = rows.map(function(r) {
+        var isIp = r.target_type === 'ip';
+        return '<div class="banned-item">' +
+            '<div class="banned-item-header">' +
+                '<div class="banned-icon"><i class="' + (isIp ? 'ri-global-line' : 'ri-user-forbid-line') + '"></i></div>' +
+                '<div class="banned-info">' +
+                    '<div class="banned-name">' + escapeHtml(r.target) + '</div>' +
+                   '<div class="banned-reason">' + escapeHtml((isIp ? (r.source_id ? 'IP turunan' : 'IP') : (r.ip_ban ? 'Username + IP' : 'Username')) + ' • ' + gateFormatSisa(r.expires_at)) + '</div>' +
+                    '<div class="banned-date">' + escapeHtml(r.reason || 'Tidak ada alasan') + '</div>' +
+                '</div>' +
+            '</div>' +
+            '<button class="banned-unban-btn" data-id="' + Number(r.id) + '">Cabut</button>' +
+        '</div>';
+    }).join('');
+}
+
+
+
+
+
+
+function renderGateLookup(rows) {
+    var out = document.getElementById('gateLookupResult');
+
+    if (rows.length === 0) {
+        out.innerHTML = '<div class="empty-state"><i class="ri-search-line"></i><p>Data IP tidak ditemukan</p></div>';
+        return;
+    }
+
+    out.innerHTML = rows.map(function(r) {
+        return '<div class="banned-item">' +
+            '<div class="banned-item-header">' +
+                '<div class="banned-icon"><i class="ri-global-line"></i></div>' +
+                '<div class="banned-info">' +
+                    '<div class="banned-name">' + escapeHtml(r.username) + '</div>' +
+                    '<div class="banned-reason">' + escapeHtml(r.ip) + '</div>' +
+                    '<div class="banned-date">' + escapeHtml('Terakhir ' + new Date(r.last_seen).toLocaleString('id-ID') + ' • ' + r.hits + 'x') + '</div>' +
+                '</div>' +
+            '</div>' +
+            '<button class="banned-unban-btn gate-pick-btn" data-ip="' + escapeHtml(r.ip) + '">Pilih IP</button>' +
+        '</div>';
+    }).join('');
+}
+
+function setupGateBan() {
+    var typeEl = document.getElementById('gateType');
+    var unitEl = document.getElementById('gateUnit');
+    if (typeEl) typeEl.addEventListener('change', gateUpdateType);
+    if (unitEl) unitEl.addEventListener('change', gateUpdateUnit);
+
+    var submit = document.getElementById('gateSubmitBtn');
+    if (submit) submit.addEventListener('click', submitGateBan);
+
+    var refresh = document.getElementById('gateRefreshBtn');
+    if (refresh) refresh.addEventListener('click', loadGateList);
+
+    var lookupBtn = document.getElementById('gateLookupBtn');
+    if (lookupBtn) lookupBtn.addEventListener('click', gateLookup);
+
+    var lookupInput = document.getElementById('gateLookupInput');
+    if (lookupInput) {
+        lookupInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') gateLookup();
+        });
+    }
+
+    var list = document.getElementById('gateListContainer');
+    if (list) {
+        list.addEventListener('click', function(e) {
+            var btn = e.target.closest('.banned-unban-btn');
+            if (btn) cabutGateBan(Number(btn.dataset.id));
+        });
+    }
+
+    var result = document.getElementById('gateLookupResult');
+    if (result) {
+        result.addEventListener('click', function(e) {
+            var btn = e.target.closest('.gate-pick-btn');
+            if (!btn) return;
+            typeEl.value = 'ip';
+            gateUpdateType();
+            document.getElementById('gateTarget').value = btn.dataset.ip;
+            document.getElementById('gateTarget').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    }
+}
+
+
+
+function gateAdminKey() {
+    return 'tanpa-kunci';
+}
+
+async function gateCall(action, extra) {
+    var key = gateAdminKey();
+    if (!key) throw new Error('Kunci admin kosong');
+    var payload = Object.assign({ action: action, admin_key: key }, extra || {});
+    var res = await fetch(URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': Ya },
+        body: JSON.stringify(payload)
+    });
+    var data = await res.json();
+    if (res.status === 401) localStorage.removeItem('admin_access_key');
+    return data;
+}
+
+function gateMsg(d) {
+    return (d && d.message) ? d.message : 'Gagal memproses';
+}
+
+function submitGateBan() {
+    var type = document.getElementById('gateType').value;
+    var target = document.getElementById('gateTarget').value.trim();
+    var reason = document.getElementById('gateReason').value.trim();
+    var ipBanEl = document.getElementById('gateIpBan');
+    var ipBan = type === 'username' && !!(ipBanEl && ipBanEl.checked);
+    var minutes = gateDurasiMenit();
+
+    if (!target) {
+        showToast('Isi target ban', true);
+        return;
+    }
+    if (type === 'ip' && !/^[0-9a-fA-F:.]{3,45}$/.test(target)) {
+        showToast('Format IP tidak valid', true);
+        return;
+    }
+    if (Number.isNaN(minutes)) {
+        showToast('Isi lama ban', true);
+        return;
+    }
+    if (minutes !== null && minutes > 43200) {
+        showToast('Maksimal 30 hari', true);
+        return;
+    }
+
+    var rows = [
+        { label: 'Jenis', value: type === 'ip' ? 'IP' : 'Username' },
+        { label: 'Target', value: escapeHtml(target) },
+        { label: 'Durasi', value: minutes === null ? 'Permanen' : gateFormatMenit(minutes), danger: true }
+    ];
+    if (type === 'username') rows.push({ label: 'Ban IP juga', value: ipBan ? 'Ya' : 'Tidak', danger: ipBan });
+
+    showConfirmModal('Konfirmasi Ban', rows, function() {
+        showLoading('Menerapkan ban...');
+        gateCall('access_admin_ban', {
+            type: type,
+            target: target,
+            minutes: minutes,
+            reason: reason || null,
+            ip_ban: ipBan
+        }).then(function(d) {
+            hideLoading();
+            if (d && d.success) {
+                showToast(ipBan ? 'Ban diterapkan, ' + (d.ips_saved || 0) + ' IP ikut diblokir' : 'Ban diterapkan');
+                closeConfirmModal();
+                document.getElementById('gateTarget').value = '';
+                document.getElementById('gateReason').value = '';
+                if (ipBanEl) ipBanEl.checked = false;
+                loadGateList();
+            } else {
+                showToast(gateMsg(d), true);
+            }
+        }).catch(function() {
+            hideLoading();
+            showToast('Gagal koneksi', true);
+        });
+    });
+}
+
+async function loadGateList() {
+    var container = document.getElementById('gateListContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Memuat...</p></div>';
+
+    try {
+        var d = await gateCall('access_admin_list');
+        if (!d || !d.success) {
+            container.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(gateMsg(d)) + '</p></div>';
+            return;
+        }
+        renderGateList(d.data || []);
+    } catch (e) {
+        container.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>Gagal koneksi</p></div>';
+    }
+}
+
+function cabutGateBan(id) {
+    showConfirmModal('Cabut Ban', [
+        { label: 'Aksi', value: 'Buka blokir ini beserta IP turunannya' }
+    ], function() {
+        showLoading('Mencabut ban...');
+        gateCall('access_admin_unban', { id: id }).then(function(d) {
+            hideLoading();
+            if (d && d.success) {
+                showToast('Ban dicabut');
+                closeConfirmModal();
+                loadGateList();
+            } else {
+                showToast(gateMsg(d), true);
+            }
+        }).catch(function() {
+            hideLoading();
+            showToast('Gagal koneksi', true);
+        });
+    });
+}
+
+async function gateLookup() {
+    var q = document.getElementById('gateLookupInput').value.trim();
+    var out = document.getElementById('gateLookupResult');
+    if (!q) {
+        showToast('Isi username atau IP', true);
+        return;
+    }
+
+    out.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Mencari...</p></div>';
+
+    try {
+        var d = await gateCall('access_admin_ips', { target: q });
+        if (!d || !d.success) {
+            out.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(gateMsg(d)) + '</p></div>';
+            return;
+        }
+        renderGateLookup(d.data || []);
+    } catch (e) {
+        out.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>Gagal koneksi</p></div>';
+    }
 }
 
 function unbanUser(username) {
