@@ -16,6 +16,7 @@ let allUsers = [];
 let allBanned = [];
 let allTransaksi = [];
 let passVisible = false;
+let pinShown = false;
 let profitType = 'pemasukan';
 let saldoAction = 'add';
 let currentUserView = 'detail';
@@ -47,6 +48,41 @@ document.addEventListener('DOMContentLoaded', function() {
     loadProfitList();
 });
 
+
+
+const FBK_URL = 'https://jpzeirjjuewlvbqjlkty.supabase.co';
+const FBK_KEY = 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V';
+const FBK_ADMIN_KEY = 'GANTI_KUNCI_ADMIN';
+const FBK_PAGE = 15;
+
+
+const FBK_LABEL = {
+  whatsapp: 'WhatsApp',
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  youtube: 'YouTube',
+  telegram: 'Telegram',
+  facebook: 'Facebook',
+  anak_jb: 'Beli dari anak JB',
+  lainnya: 'Tidak ada di daftar'
+};
+
+const FBK_COLOR = {
+  whatsapp: '#25d366',
+  tiktok: '#0f172a',
+  instagram: '#e1306c',
+  youtube: '#ef4444',
+  telegram: '#3b82f6',
+  facebook: '#2563eb',
+  anak_jb: '#f59e0b',
+  lainnya: '#6b7280'
+};
+
+const FBK_STOP = new Set(['yang', 'dan', 'untuk', 'dengan', 'ini', 'itu', 'dari', 'pada', 'agar', 'juga', 'atau', 'karena', 'saya', 'kamu', 'aku', 'anda', 'tidak', 'bisa', 'lebih', 'sudah', 'belum', 'lagi', 'kalau', 'jika', 'akan', 'ada', 'buat', 'bikin', 'tolong', 'mohon', 'banget', 'sangat', 'sekali', 'saja', 'aja', 'dong', 'nih', 'sih', 'deh', 'kan', 'para', 'oleh', 'dalam', 'serta', 'sehingga', 'supaya', 'biar', 'harus', 'perlu', 'mau', 'ingin', 'kali', 'gak', 'ngga', 'nggak', 'jadi', 'tapi', 'tetapi', 'namun', 'masih', 'banyak', 'semua', 'setiap', 'aplikasi', 'yussxy', 'store', 'mungkin', 'seperti', 'karna', 'dapat', 'bagus', 'tambahin', 'lebih']);
+
+let fbkAll = [];
+let fbkShown = FBK_PAGE;
+let fbkBusy = false;
 
 
 /* ============================================
@@ -164,6 +200,8 @@ function setupNavigation() {
 
 
 
+
+
 function switchTab(tab) {
     document.querySelectorAll('.nav-btn').forEach(function(b) { b.classList.remove('active'); });
     document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
@@ -175,6 +213,7 @@ function switchTab(tab) {
     if (content) content.classList.add('active');
 
     if (tab === 'transaksi') loadAllTransaksi();
+        if (tab === 'feedback') loadFeedbackAdmin();
     if (tab === 'stats') {
         loadStats();
         loadTopSpenders();
@@ -183,6 +222,12 @@ function switchTab(tab) {
     if (tab === 'redeem' && typeof loadRedeemCodes === 'function') {
         loadRedeemCodes();
     }
+    if (tab === 'stat-setting') {
+        muatStatGridAdmin();
+    }
+    if (tab === 'atur-status') {
+    muatDaftarStatusProduk();
+}
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -290,6 +335,7 @@ function switchUserView(view) {
 
     if (view === 'list') loadAllUsers();
     if (view === 'banned') loadBannedUsers();
+        if (view === 'gate') loadGateList();
 }
 
 async function searchUser() {
@@ -382,7 +428,19 @@ function renderUserProfile(user) {
     var username = user.username || '-';
     var initial = username.charAt(0).toUpperCase();
 
-    document.getElementById('profileAvatar').textContent = initial;
+        var avatarEl = document.getElementById('profileAvatar');
+    var avatarUrl = user.avatar || user.avatar_url || '';
+    avatarEl.textContent = initial;
+    if (avatarUrl) {
+        var avatarImg = document.createElement('img');
+        avatarImg.alt = username;
+        avatarImg.onerror = function() {
+            avatarEl.textContent = initial;
+        };
+        avatarImg.src = avatarUrl;
+        avatarEl.textContent = '';
+        avatarEl.appendChild(avatarImg);
+    }
     document.getElementById('profileUsername').textContent = username;
     document.getElementById('profilePhone').textContent = user.phone || '-';
     document.getElementById('profileRole').textContent = user.role || 'user';
@@ -395,6 +453,7 @@ function renderUserProfile(user) {
 
     document.getElementById('detailUsername').textContent = username;
     document.getElementById('detailPhone').textContent = user.phone || '-';
+        document.getElementById('detailEmail').textContent = user.email || '-';
     document.getElementById('detailRole').textContent = user.role || 'user';
     document.getElementById('detailDevice').textContent = user.device_id || '-';
 
@@ -407,6 +466,32 @@ function renderUserProfile(user) {
         var toggleBtn = document.getElementById('togglePasswordBtn');
         if (toggleBtn) toggleBtn.innerHTML = '<i class="ri-eye-line"></i>';
     }
+
+    var pinEl = document.getElementById('detailPin');
+    if (pinEl) {
+        pinEl.textContent = '••••••';
+        pinEl.dataset.pin = user.pin || 'Tidak ada PIN';
+        pinEl.classList.remove('show');
+        pinShown = false;
+        var pinBtn = document.getElementById('togglePinBtn');
+        if (pinBtn) pinBtn.innerHTML = '<i class="ri-eye-line"></i>';
+    }
+
+
+    var pinStatusEl = document.getElementById('detailPinStatus');
+    if (pinStatusEl) {
+        if (!user.pin) {
+            pinStatusEl.textContent = 'Belum ada PIN';
+            pinStatusEl.style.color = 'var(--text-dim)';
+        } else if (user.is_pin_active === true) {
+            pinStatusEl.textContent = 'Aktif';
+            pinStatusEl.style.color = 'var(--success)';
+        } else {
+            pinStatusEl.textContent = 'Tidak Aktif';
+            pinStatusEl.style.color = 'var(--danger)';
+        }
+    }
+
 
     if (user.created_at) {
         var d = new Date(user.created_at);
@@ -426,10 +511,41 @@ function renderUserProfile(user) {
             day: 'numeric', month: 'short', year: 'numeric'
         }) + ' ' + d2.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
     } else {
-        document.getElementById('detailLastLogin').textContent = '-';
+                document.getElementById('detailLastLogin').textContent = '-';
     }
+
+    renderUserIps(user);
 }
 
+function renderUserIps(user) {
+    var lastIpEl = document.getElementById('detailLastIp');
+    var listEl = document.getElementById('detailIpList');
+    var countEl = document.getElementById('detailIpCount');
+    if (!lastIpEl || !listEl) return;
+
+    var ips = Array.isArray(user.ips) ? user.ips : [];
+    lastIpEl.textContent = user.last_ip || '-';
+    if (countEl) countEl.textContent = '(' + ips.length + ')';
+
+    if (ips.length === 0) {
+        listEl.innerHTML = '<div style="font-size:11px;font-weight:700;color:var(--text-dim);">Belum ada IP tercatat</div>';
+        return;
+    }
+
+    listEl.innerHTML = ips.map(function(r) {
+        var t = new Date(r.last_seen).toLocaleString('id-ID', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+        var isLast = r.ip === user.last_ip;
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:2px solid var(--border-color);border-radius:8px;margin-bottom:6px;">' +
+            '<div style="min-width:0;">' +
+                '<div class="mono" style="font-size:12px;font-weight:800;word-break:break-all;">' + escapeHtml(r.ip) + (isLast ? ' • terakhir' : '') + '</div>' +
+                '<div style="font-size:10px;font-weight:700;color:var(--text-dim);">' + escapeHtml(t) + '</div>' +
+            '</div>' +
+            '<div style="font-size:11px;font-weight:900;flex-shrink:0;">' + Number(r.hits || 0) + 'x</div>' +
+        '</div>';
+    }).join('');
+}
 function hitungTotalKeluar(trxList) {
     var total = 0;
     if (!Array.isArray(trxList)) return 0;
@@ -460,12 +576,35 @@ function togglePassword() {
     }
 }
 
+
+function togglePin() {
+    var el = document.getElementById('detailPin');
+    var btn = document.getElementById('togglePinBtn');
+    if (!el) return;
+
+    if (pinShown) {
+        el.textContent = '••••••';
+        el.classList.remove('show');
+        pinShown = false;
+        if (btn) btn.innerHTML = '<i class="ri-eye-line"></i>';
+    } else {
+        el.textContent = el.dataset.pin || 'Tidak ada PIN';
+        el.classList.add('show');
+        pinShown = true;
+        if (btn) btn.innerHTML = '<i class="ri-eye-off-line"></i>';
+    }
+}
+
 /* ============================================
    USER ACTIONS
    ============================================ */
 function setupUserActions() {
+        setupGateBan();
     var toggle = document.getElementById('togglePasswordBtn');
     if (toggle) toggle.addEventListener('click', togglePassword);
+
+    var togglePinBtn = document.getElementById('togglePinBtn');
+    if (togglePinBtn) togglePinBtn.addEventListener('click', togglePin);
 
     document.getElementById('userAddSaldoBtn').addEventListener('click', function() {
         if (!currentUser) return;
@@ -922,6 +1061,293 @@ function renderBannedList(users) {
     }).join('');
 }
 
+
+
+
+
+
+function gateFormatMenit(m) {
+    var d = Math.floor(m / 1440);
+    var h = Math.floor((m % 1440) / 60);
+    var mm = m % 60;
+    var parts = [];
+    if (d) parts.push(d + ' hari');
+    if (h) parts.push(h + ' jam');
+    if (mm) parts.push(mm + ' menit');
+    return parts.join(' ');
+}
+
+function gateFormatSisa(expiresAt) {
+    if (!expiresAt) return 'Permanen';
+    var ms = new Date(expiresAt).getTime() - Date.now();
+    if (ms <= 0) return 'Berakhir';
+    return gateFormatMenit(Math.ceil(ms / 60000)) + ' lagi';
+}
+
+function gateDurasiMenit() {
+    var unit = document.getElementById('gateUnit').value;
+    if (unit === 'perm') return null;
+    var val = parseInt(document.getElementById('gateValue').value, 10);
+    if (!val || val < 1) return NaN;
+    var mult = unit === 'min' ? 1 : (unit === 'hour' ? 60 : 1440);
+    return val * mult;
+}
+
+function gateUpdateType() {
+    var isIp = document.getElementById('gateType').value === 'ip';
+    document.getElementById('gateTargetLabel').textContent = isIp ? 'Alamat IP' : 'Username';
+    document.getElementById('gateTarget').placeholder = isIp ? 'Contoh: 114.122.10.5' : 'Contoh: xyura3';
+    var grp = document.getElementById('gateIpBanGroup');
+    if (grp) grp.style.display = isIp ? 'none' : 'block';
+}
+
+function gateUpdateUnit() {
+    var perm = document.getElementById('gateUnit').value === 'perm';
+    document.getElementById('gateValueGroup').style.display = perm ? 'none' : 'block';
+}
+
+
+
+
+function renderGateList(rows) {
+    var container = document.getElementById('gateListContainer');
+    document.getElementById('gateActiveCount').textContent = rows.length;
+
+    if (rows.length === 0) {
+        container.innerHTML = '<div class="empty-state"><i class="ri-shield-check-line"></i><p>Tidak ada ban aktif</p></div>';
+        return;
+    }
+
+    container.innerHTML = rows.map(function(r) {
+        var isIp = r.target_type === 'ip';
+        return '<div class="banned-item">' +
+            '<div class="banned-item-header">' +
+                '<div class="banned-icon"><i class="' + (isIp ? 'ri-global-line' : 'ri-user-forbid-line') + '"></i></div>' +
+                '<div class="banned-info">' +
+                    '<div class="banned-name">' + escapeHtml(r.target) + '</div>' +
+                   '<div class="banned-reason">' + escapeHtml((isIp ? (r.source_id ? 'IP turunan' : 'IP') : (r.ip_ban ? 'Username + IP' : 'Username')) + ' • ' + gateFormatSisa(r.expires_at)) + '</div>' +
+                    '<div class="banned-date">' + escapeHtml(r.reason || 'Tidak ada alasan') + '</div>' +
+                '</div>' +
+            '</div>' +
+            '<button class="banned-unban-btn" data-id="' + Number(r.id) + '">Cabut</button>' +
+        '</div>';
+    }).join('');
+}
+
+
+
+
+
+
+function renderGateLookup(rows) {
+    var out = document.getElementById('gateLookupResult');
+
+    if (rows.length === 0) {
+        out.innerHTML = '<div class="empty-state"><i class="ri-search-line"></i><p>Data IP tidak ditemukan</p></div>';
+        return;
+    }
+
+    out.innerHTML = rows.map(function(r) {
+        return '<div class="banned-item">' +
+            '<div class="banned-item-header">' +
+                '<div class="banned-icon"><i class="ri-global-line"></i></div>' +
+                '<div class="banned-info">' +
+                    '<div class="banned-name">' + escapeHtml(r.username) + '</div>' +
+                    '<div class="banned-reason">' + escapeHtml(r.ip) + '</div>' +
+                    '<div class="banned-date">' + escapeHtml('Terakhir ' + new Date(r.last_seen).toLocaleString('id-ID') + ' • ' + r.hits + 'x') + '</div>' +
+                '</div>' +
+            '</div>' +
+            '<button class="banned-unban-btn gate-pick-btn" data-ip="' + escapeHtml(r.ip) + '">Pilih IP</button>' +
+        '</div>';
+    }).join('');
+}
+
+function setupGateBan() {
+    var typeEl = document.getElementById('gateType');
+    var unitEl = document.getElementById('gateUnit');
+    if (typeEl) typeEl.addEventListener('change', gateUpdateType);
+    if (unitEl) unitEl.addEventListener('change', gateUpdateUnit);
+
+    var submit = document.getElementById('gateSubmitBtn');
+    if (submit) submit.addEventListener('click', submitGateBan);
+
+    var refresh = document.getElementById('gateRefreshBtn');
+    if (refresh) refresh.addEventListener('click', loadGateList);
+
+    var lookupBtn = document.getElementById('gateLookupBtn');
+    if (lookupBtn) lookupBtn.addEventListener('click', gateLookup);
+
+    var lookupInput = document.getElementById('gateLookupInput');
+    if (lookupInput) {
+        lookupInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') gateLookup();
+        });
+    }
+
+    var list = document.getElementById('gateListContainer');
+    if (list) {
+        list.addEventListener('click', function(e) {
+            var btn = e.target.closest('.banned-unban-btn');
+            if (btn) cabutGateBan(Number(btn.dataset.id));
+        });
+    }
+
+    var result = document.getElementById('gateLookupResult');
+    if (result) {
+        result.addEventListener('click', function(e) {
+            var btn = e.target.closest('.gate-pick-btn');
+            if (!btn) return;
+            typeEl.value = 'ip';
+            gateUpdateType();
+            document.getElementById('gateTarget').value = btn.dataset.ip;
+            document.getElementById('gateTarget').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    }
+}
+
+
+
+function gateAdminKey() {
+    return 'tanpa-kunci';
+}
+
+async function gateCall(action, extra) {
+    var key = gateAdminKey();
+    if (!key) throw new Error('Kunci admin kosong');
+    var payload = Object.assign({ action: action, admin_key: key }, extra || {});
+    var res = await fetch(URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': Ya },
+        body: JSON.stringify(payload)
+    });
+    var data = await res.json();
+    if (res.status === 401) localStorage.removeItem('admin_access_key');
+    return data;
+}
+
+function gateMsg(d) {
+    return (d && d.message) ? d.message : 'Gagal memproses';
+}
+
+function submitGateBan() {
+    var type = document.getElementById('gateType').value;
+    var target = document.getElementById('gateTarget').value.trim();
+    var reason = document.getElementById('gateReason').value.trim();
+    var ipBanEl = document.getElementById('gateIpBan');
+    var ipBan = type === 'username' && !!(ipBanEl && ipBanEl.checked);
+    var minutes = gateDurasiMenit();
+
+    if (!target) {
+        showToast('Isi target ban', true);
+        return;
+    }
+    if (type === 'ip' && !/^[0-9a-fA-F:.]{3,45}$/.test(target)) {
+        showToast('Format IP tidak valid', true);
+        return;
+    }
+    if (Number.isNaN(minutes)) {
+        showToast('Isi lama ban', true);
+        return;
+    }
+    if (minutes !== null && minutes > 43200) {
+        showToast('Maksimal 30 hari', true);
+        return;
+    }
+
+    var rows = [
+        { label: 'Jenis', value: type === 'ip' ? 'IP' : 'Username' },
+        { label: 'Target', value: escapeHtml(target) },
+        { label: 'Durasi', value: minutes === null ? 'Permanen' : gateFormatMenit(minutes), danger: true }
+    ];
+    if (type === 'username') rows.push({ label: 'Ban IP juga', value: ipBan ? 'Ya' : 'Tidak', danger: ipBan });
+
+    showConfirmModal('Konfirmasi Ban', rows, function() {
+        showLoading('Menerapkan ban...');
+        gateCall('access_admin_ban', {
+            type: type,
+            target: target,
+            minutes: minutes,
+            reason: reason || null,
+            ip_ban: ipBan
+        }).then(function(d) {
+            hideLoading();
+            if (d && d.success) {
+                showToast(ipBan ? 'Ban diterapkan, ' + (d.ips_saved || 0) + ' IP ikut diblokir' : 'Ban diterapkan');
+                closeConfirmModal();
+                document.getElementById('gateTarget').value = '';
+                document.getElementById('gateReason').value = '';
+                if (ipBanEl) ipBanEl.checked = false;
+                loadGateList();
+            } else {
+                showToast(gateMsg(d), true);
+            }
+        }).catch(function() {
+            hideLoading();
+            showToast('Gagal koneksi', true);
+        });
+    });
+}
+
+async function loadGateList() {
+    var container = document.getElementById('gateListContainer');
+    if (!container) return;
+    container.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Memuat...</p></div>';
+
+    try {
+        var d = await gateCall('access_admin_list');
+        if (!d || !d.success) {
+            container.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(gateMsg(d)) + '</p></div>';
+            return;
+        }
+        renderGateList(d.data || []);
+    } catch (e) {
+        container.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>Gagal koneksi</p></div>';
+    }
+}
+
+function cabutGateBan(id) {
+    showConfirmModal('Cabut Ban', [
+        { label: 'Aksi', value: 'Buka blokir ini beserta IP turunannya' }
+    ], function() {
+        showLoading('Mencabut ban...');
+        gateCall('access_admin_unban', { id: id }).then(function(d) {
+            hideLoading();
+            if (d && d.success) {
+                showToast('Ban dicabut');
+                closeConfirmModal();
+                loadGateList();
+            } else {
+                showToast(gateMsg(d), true);
+            }
+        }).catch(function() {
+            hideLoading();
+            showToast('Gagal koneksi', true);
+        });
+    });
+}
+
+async function gateLookup() {
+    var q = document.getElementById('gateLookupInput').value.trim();
+    var out = document.getElementById('gateLookupResult');
+    if (!q) {
+        showToast('Isi username atau IP', true);
+        return;
+    }
+
+    out.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Mencari...</p></div>';
+
+    try {
+        var d = await gateCall('access_admin_ips', { target: q });
+        if (!d || !d.success) {
+            out.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(gateMsg(d)) + '</p></div>';
+            return;
+        }
+        renderGateLookup(d.data || []);
+    } catch (e) {
+        out.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>Gagal koneksi</p></div>';
+    }
+}
+
 function unbanUser(username) {
     showConfirmModal('Unban User', [
         { label: 'User', value: username },
@@ -1139,7 +1565,8 @@ async function executeSaldo(user, oldBalance, newBalance, amount, note, action) 
         document.getElementById('receiptBox').style.display = action === 'add' ? 'block' : 'none';
         document.getElementById('receiptActions').style.display = action === 'add' ? 'grid' : 'none';
 
-                if (action === 'add' && window.kirimNotifSaldo) window.kirimNotifSaldo(user, amount, newBalance, createdAt);
+        document.getElementById('successModal').classList.add('active');
+        if (action === 'add' && window.kirimNotifSaldo) window.kirimNotifSaldo(user, amount, newBalance, createdAt);
 
         document.getElementById('saldoUsername').value = '';
         document.getElementById('saldoAmount').value = '';
@@ -1907,3 +2334,452 @@ function isStandalone() {
     return window.matchMedia('(display-mode: standalone)').matches ||
            window.navigator.standalone === true;
 }
+
+
+
+
+
+async function muatStatGridAdmin() {
+  try {
+    const res = await fetch('https://jpzeirjjuewlvbqjlkty.supabase.co/rest/v1/stats_grid?select=*', {
+      headers: {
+        'apikey': 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+        'Authorization': 'Bearer sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V'
+      }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    
+    data.forEach(item => {
+      if (item.id === 'total_user') {
+        document.getElementById('statLabelTotalInput').value = item.label || '';
+        document.getElementById('statValueTotalInput').value = item.value || '';
+      } else if (item.id === 'top_user') {
+        document.getElementById('statLabelTopUserInput').value = item.label || '';
+        document.getElementById('statValueTopUserInput').value = item.value || '';
+        document.getElementById('statSubTopUserInput').value = item.sub || '';
+      } else if (item.id === 'top_pembelian') {
+        document.getElementById('statLabelTopPembelianInput').value = item.label || '';
+        document.getElementById('statValueTopPembelianInput').value = item.value || '';
+        document.getElementById('statSubTopPembelianInput').value = item.sub || '';
+      }
+    });
+  } catch (e) {}
+}
+
+async function simpanStatGrid(btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="ri-loader-4-line spin"></i> Menyimpan...';
+  }
+
+  const updates = [
+    { id: 'total_user', label: document.getElementById('statLabelTotalInput').value, value: document.getElementById('statValueTotalInput').value, sub: '' },
+    { id: 'top_user', label: document.getElementById('statLabelTopUserInput').value, value: document.getElementById('statValueTopUserInput').value, sub: document.getElementById('statSubTopUserInput').value },
+    { id: 'top_pembelian', label: document.getElementById('statLabelTopPembelianInput').value, value: document.getElementById('statValueTopPembelianInput').value, sub: document.getElementById('statSubTopPembelianInput').value }
+  ];
+
+  try {
+    for (const item of updates) {
+      await fetch(`https://jpzeirjjuewlvbqjlkty.supabase.co/rest/v1/stats_grid?id=eq.${item.id}`, {
+        method: 'PATCH',
+        headers: {
+          'apikey': 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+          'Authorization': 'Bearer sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          label: item.label,
+          value: item.value,
+          sub: item.sub,
+          updated_at: new Date().toISOString()
+        })
+      });
+    }
+    alert('Berhasil menyimpan perubahan statistik!');
+  } catch (err) {
+    alert('Gagal menyimpan: ' + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="ri-save-line"></i> Simpan Perubahan';
+    }
+  }
+}
+
+
+
+
+
+
+document.addEventListener('DOMContentLoaded', () => {
+  const statForm = document.getElementById('tab-stat-setting');
+  if (statForm) {
+    muatStatGridAdmin();
+  }
+});
+
+
+
+
+
+
+
+
+async function simpanStatusProdukBaru(btn) {
+  const id = document.getElementById('adminProdukId').value.trim();
+  const status = document.getElementById('adminProdukStatus').value;
+
+  if (!id) {
+    alert('ID Produk wajib diisi!');
+    return;
+  }
+
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ri-loader-4-line spin"></i> Menyimpan...';
+
+  try {
+    const res = await fetch('https://jpzeirjjuewlvbqjlkty.supabase.co/rest/v1/atur_status_produk', {
+      method: 'POST',
+      headers: {
+        'apikey': 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+        'Authorization': 'Bearer sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates'
+      },
+      body: JSON.stringify({
+        id: id,
+        status: status,
+        updated_at: new Date().toISOString()
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.text();
+      throw new Error(err);
+    }
+
+    alert('Status produk berhasil diperbarui!');
+
+    document.getElementById('adminProdukId').value = '';
+
+    await muatDaftarStatusProduk();
+  } catch (e) {
+    alert('Gagal menyimpan: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+
+
+function escapeHtml(s) {
+  if (s == null) return '';
+
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
+
+async function muatDaftarStatusProduk() {
+  const container = document.getElementById('daftarStatusProduk');
+  if (!container) return;
+
+  container.innerHTML = '<div class="info-loading">Memuat data status...</div>';
+
+  const headers = {
+    apikey: 'sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+    Authorization: 'Bearer sb_publishable_jPYXfcEodW3wLV2Gp8-9bA_-v9kzf1V',
+    'Cache-Control': 'no-cache'
+  };
+
+  try {
+    const [statusRes, produkRes] = await Promise.all([
+      fetch('https://jpzeirjjuewlvbqjlkty.supabase.co/rest/v1/atur_status_produk?select=id,status,updated_at&order=updated_at.desc', { headers, cache: 'no-store' }),
+      fetch('https://jpzeirjjuewlvbqjlkty.supabase.co/rest/v1/products?select=id,nama', { headers, cache: 'no-store' })
+    ]);
+
+    if (!statusRes.ok) throw new Error('Gagal mengambil daftar status');
+
+    const statuses = await statusRes.json();
+    const products = produkRes.ok ? await produkRes.json() : [];
+
+    const namaLokal = {
+      local_nokos: 'Nokos',
+      local_premium_steele: 'Aplikasi Premium',
+      local_suntik: 'Suntik Sosmed Otomatis',
+      '15': 'Jasa Bug WhatsApp',
+      '16': 'Panel Pterodactyl'
+    };
+
+    const statusLabel = {
+      ready: 'Ready / Tersedia',
+      habis: 'Habis / Sold Out',
+      maintenance: 'Maintenance',
+      coming_soon: 'Segera Hadir'
+    };
+
+    if (!statuses.length) {
+      container.innerHTML = '<div class="status-produk-empty">Belum ada produk yang diatur statusnya.</div>';
+      return;
+    }
+
+    container.innerHTML = '<div class="status-produk-list">' + statuses.map(item => {
+      const produk = products.find(p => String(p.id) === String(item.id));
+      const nama = namaLokal[String(item.id)] || produk?.nama || 'Produk tidak ditemukan';
+      const label = statusLabel[item.status] || item.status;
+      const tanggal = item.updated_at
+        ? new Date(item.updated_at).toLocaleString('id-ID')
+        : '-';
+
+      return `
+        <div class="status-produk-item">
+          <div class="status-produk-info">
+            <div class="status-produk-id">${escapeHtml(nama)}</div>
+            <div class="status-produk-date">ID: ${escapeHtml(item.id)}</div>
+            <div class="status-produk-label">${escapeHtml(label)}</div>
+            <div class="status-produk-date">Diperbarui: ${escapeHtml(tanggal)}</div>
+          </div>
+          <button class="status-produk-edit" type="button"
+            data-edit-status="${escapeHtml(item.id)}"
+            data-status="${escapeHtml(item.status)}">
+            <i class="ri-edit-line"></i> Ubah
+          </button>
+        </div>
+      `;
+    }).join('') + '</div>';
+
+  } catch (e) {
+    container.innerHTML = '<div class="status-produk-empty">Gagal memuat data: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+
+
+
+
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-edit-status]');
+  if (!btn) return;
+
+  const id = btn.getAttribute('data-edit-status');
+  const status = btn.getAttribute('data-status');
+
+  document.getElementById('adminProdukId').value = id;
+  document.getElementById('adminProdukStatus').value = status;
+
+  document.getElementById('adminProdukId').scrollIntoView({
+    behavior: 'smooth',
+    block: 'center'
+  });
+});
+
+
+
+
+
+
+
+async function fbkFetch() {
+  const res = await fetch(FBK_URL + '/rest/v1/rpc/admin_feedback_list', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: FBK_KEY },
+    body: JSON.stringify({ p_key: FBK_ADMIN_KEY })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data && data.message ? data.message : 'Gagal memuat');
+  if (!data || data.ok !== true) throw new Error('Kunci admin salah');
+  return Array.isArray(data.data) ? data.data : [];
+}
+
+
+
+async function loadFeedbackAdmin() {
+  if (fbkBusy) return;
+  fbkBusy = true;
+  const list = document.getElementById('fbkList');
+  list.innerHTML = '<div class="empty-state"><i class="ri-loader-4-line spin"></i><p>Memuat...</p></div>';
+  try {
+        fbkAll = await fbkFetch();
+    fbkRenderAll();
+  } catch (e) {
+    list.innerHTML = '<div class="empty-state"><i class="ri-error-warning-line"></i><p>' + escapeHtml(e.message || 'Gagal memuat') + '</p></div>';
+  } finally {
+    fbkBusy = false;
+  }
+}
+
+function fbkNames() {
+  return new Set(fbkAll.map(function (r) { return String(r.username || '').toLowerCase(); }).filter(Boolean));
+}
+
+function fbkCountBy(key) {
+  const map = {};
+  fbkAll.forEach(function (r) {
+    map[r[key]] = (map[r[key]] || 0) + 1;
+  });
+  return map;
+}
+
+function fbkAvgOf(rows) {
+  if (!rows.length) return 0;
+  return rows.reduce(function (a, r) { return a + (r.rating || 0); }, 0) / rows.length;
+}
+
+function fbkPercent(n, total) {
+  return total ? Math.round((n / total) * 100) : 0;
+}
+
+function fbkDateText(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' • ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+}
+
+function fbkRenderAll() {
+  const total = fbkAll.length;
+  const names = fbkNames();
+  document.getElementById('fbkTotal').textContent = total;
+  document.getElementById('fbkAvg').textContent = total ? fbkAvgOf(fbkAll).toFixed(1) + ' / 5' : '0';
+  document.getElementById('fbkUsers').textContent = names.size;
+
+  
+    const weekAgo = Date.now() - 7 * 86400000;
+  document.getElementById('fbkWeek').textContent = fbkAll.filter(function (r) {
+    return new Date(r.created_at).getTime() >= weekAgo;
+  }).length;
+
+  fbkRenderInsight();
+  fbkRenderStars();
+  fbkRenderSources();
+  fbkRenderTrend();
+  fbkRenderWords();
+  fbkShown = FBK_PAGE;
+  fbkRenderList();
+}
+
+function fbkRenderInsight() {
+  const box = document.getElementById('fbkInsight');
+  const total = fbkAll.length;
+  if (!total) {
+    box.innerHTML = '<div class="fbk-insight-item"><i class="ri-information-line"></i><span>Belum ada feedback masuk.</span></div>';
+    return;
+  }
+
+  const items = [];
+  const bySource = fbkCountBy('sumber');
+  const sourceKeys = Object.keys(bySource).sort(function (a, b) { return bySource[b] - bySource[a]; });
+  const topSource = sourceKeys[0];
+  items.push(['ri-share-forward-line', 'Sumber terbanyak adalah <b>' + escapeHtml(FBK_LABEL[topSource] || topSource) + '</b> dengan ' + bySource[topSource] + ' orang (' + fbkPercent(bySource[topSource], total) + '%).']);
+
+  const happy = fbkAll.filter(function (r) { return r.rating >= 4; }).length;
+  const unhappy = fbkAll.filter(function (r) { return r.rating <= 2; }).length;
+  items.push(['ri-emotion-happy-line', '<b>' + fbkPercent(happy, total) + '%</b> user puas (4-5 bintang), <b>' + fbkPercent(unhappy, total) + '%</b> tidak puas (1-2 bintang).']);
+
+  const bestSource = sourceKeys
+    .filter(function (k) { return bySource[k] >= 2; })
+    .map(function (k) {
+      return { k: k, avg: fbkAvgOf(fbkAll.filter(function (r) { return r.sumber === k; })) };
+    })
+    .sort(function (a, b) { return b.avg - a.avg; })[0];
+  if (bestSource) {
+    items.push(['ri-medal-line', 'User dari <b>' + escapeHtml(FBK_LABEL[bestSource.k] || bestSource.k) + '</b> memberi rating tertinggi, rata-rata <b>' + bestSource.avg.toFixed(1) + '</b> bintang.']);
+  }
+
+  const now = Date.now();
+  const day = 86400000;
+  const thisWeek = fbkAll.filter(function (r) { return now - new Date(r.created_at).getTime() <= 7 * day; });
+  const lastWeek = fbkAll.filter(function (r) {
+    const age = now - new Date(r.created_at).getTime();
+    return age > 7 * day && age <= 14 * day;
+  });
+  if (thisWeek.length && lastWeek.length) {
+    const diff = fbkAvgOf(thisWeek) - fbkAvgOf(lastWeek);
+    const arah = diff > 0.05 ? 'naik' : diff < -0.05 ? 'turun' : 'stabil';
+    items.push(['ri-line-chart-line', 'Rating minggu ini <b>' + arah + '</b> (' + fbkAvgOf(thisWeek).toFixed(1) + ' dibanding ' + fbkAvgOf(lastWeek).toFixed(1) + ' minggu lalu).']);
+  } else {
+    items.push(['ri-calendar-line', '<b>' + thisWeek.length + '</b> feedback masuk dalam 7 hari terakhir.']);
+  }
+
+  const avgLen = Math.round(fbkAll.reduce(function (a, r) { return a + String(r.saran || '').length; }, 0) / total);
+  items.push(['ri-text', 'Rata-rata panjang saran <b>' + avgLen + '</b> karakter.']);
+
+  const lowest = fbkAll.filter(function (r) { return r.rating <= 2; });
+  if (lowest.length) {
+    items.push(['ri-alert-line', '<b>' + lowest.length + '</b> feedback bintang rendah perlu dibaca lebih dulu, gunakan filter 1 atau 2 bintang di bawah.']);
+  }
+
+  box.innerHTML = items.map(function (it) {
+    return '<div class="fbk-insight-item"><i class="' + it[0] + '"></i><span>' + it[1] + '</span></div>';
+  }).join('');
+}
+
+function fbkBarRow(labelHtml, count, total, color) {
+  const pct = fbkPercent(count, total);
+  return '<div class="fbk-bar-row"><div class="fbk-bar-label">' + labelHtml + '</div><div class="fbk-bar-track"><div class="fbk-bar-fill" data-w="' + pct + '" style="background:' + color + ';"></div></div><div class="fbk-bar-val">' + count + ' • ' + pct + '%</div></div>';
+}
+
+function fbkAnimateBars(root) {
+  requestAnimationFrame(function () {
+    root.querySelectorAll('.fbk-bar-fill').forEach(function (el) {
+      el.style.width = el.getAttribute('data-w') + '%';
+    });
+  });
+}
+
+function fbkRenderStars() {
+  const box = document.getElementById('fbkStars');
+  const total = fbkAll.length;
+  const by = fbkCountBy('rating');
+  const colors = { 5: '#10b981', 4: '#34d399', 3: '#fbbf24', 2: '#f472b6', 1: '#ec4899' };
+  let html = '';
+  for (let s = 5; s >= 1; s--) {
+    html += fbkBarRow(s + ' <i class="ri-star-fill"></i>', by[s] || 0, total, colors[s]);
+  }
+  box.innerHTML = html;
+  fbkAnimateBars(box);
+}
+
+function fbkRenderSources() {
+  const box = document.getElementById('fbkSources');
+  const total = fbkAll.length;
+  const by = fbkCountBy('sumber');
+  const keys = Object.keys(FBK_LABEL).sort(function (a, b) { return (by[b] || 0) - (by[a] || 0); });
+  box.innerHTML = keys.map(function (k) {
+    return fbkBarRow(escapeHtml(FBK_LABEL[k]), by[k] || 0, total, FBK_COLOR[k]);
+  }).join('');
+  fbkAnimateBars(box);
+}
+
+function fbkRenderTrend() {
+  const box = document.getElementById('fbkTrend');
+  const days = [];
+  const map = {};
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    days.push({ key: key, label: d.getDate() });
+    map[key] = 0;
+  }
+  fbkAll.forEach(function (r) {
+    const d = new Date(r.created_at);
+    const key = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    if (key in map) map[key]++;
+  });
+  const max = Math.max.apply(null, days.map(function (d) { return map[d.key]; }).concat([1]));
+  box.innerHTML = '<div class="fbk-trend">' + days.map(function (d) {
+    const n = map[d.key];
+    const h = Math.round((n / max) * 70);
+    return '<div class="fbk-trend-col"><span class="fbk-trend-num">' + (n || '') + '</span><div class="fbk-trend-bar" style="height:' + (n ? h : 3) + 'px;"></div><span class="fbk-trend-day">' + d.label + '</span></div>';
+  }).join('') + '</div>';
+}
+
+function fbkRenderWords() {
+  const box = document.getElementById('fbk
